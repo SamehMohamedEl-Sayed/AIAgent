@@ -1,0 +1,103 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentsystem-config
+  namespace: agentsystem
+data:
+  # Environment variables use the double-underscore separator to address nested
+  # configuration keys, e.g. AI__Providers__ollama__BaseUrl maps to
+  # AI:Providers:ollama:BaseUrl.
+  ASPNETCORE_ENVIRONMENT: "Production"
+  ASPNETCORE_URLS: "http://+:8080"
+
+  Infrastructure__DatabaseProvider: "SqlServer"
+  Infrastructure__FileStorageRoot: "/app/storage"
+  Infrastructure__RedisConnectionString: "redis-master.agentsystem.svc.cluster.local:6379"
+  Infrastructure__EnableBackgroundWorkers: "true"
+  Infrastructure__EnableTelemetry: "true"
+  # Schema changes are applied by a migration job, not by the pods.
+  Infrastructure__MigrateOnStartup: "false"
+  Infrastructure__SeedOnStartup: "false"
+
+  AI__DefaultProvider: "openai"
+  AI__FailoverOrder__0: "openai"
+  AI__FailoverOrder__1: "claude"
+  AI__FailoverOrder__2: "ollama"
+
+  AI__Providers__openai__Kind: "OpenAI"
+  AI__Providers__openai__Enabled: "true"
+  AI__Providers__openai__BaseUrl: "https://api.openai.com"
+  AI__Providers__openai__DefaultModel: "gpt-4o-mini"
+  AI__Providers__openai__EmbeddingModel: "text-embedding-3-small"
+
+  AI__Providers__claude__Kind: "Claude"
+  AI__Providers__claude__Enabled: "true"
+  AI__Providers__claude__BaseUrl: "https://api.anthropic.com"
+  AI__Providers__claude__DefaultModel: "claude-sonnet-4-5"
+
+  # The local runtime is the offline safety net, so it is listed last.
+  AI__Providers__ollama__Kind: "Ollama"
+  AI__Providers__ollama__Enabled: "true"
+  AI__Providers__ollama__BaseUrl: "http://ollama.agentsystem.svc.cluster.local:11434"
+  AI__Providers__ollama__DefaultModel: "llama3.1"
+  AI__Providers__ollama__IsLocal: "true"
+
+  AI__Offline__Enabled: "true"
+  AI__Offline__QueueWhenOffline: "true"
+  AI__Offline__QueueConnectionString: "Data Source=/app/data/offline-queue.db"
+
+  VectorStore__Provider: "PgVector"
+  VectorStore__TableName: "document_vectors"
+  VectorStore__Dimensions: "1536"
+  VectorStore__IndexType: "hnsw"
+
+  MessageBus__Provider: "RabbitMQ"
+  MessageBus__ExchangeName: "agentsystem.events"
+
+  Telemetry__OtlpEndpoint: "http://otel-collector.observability.svc.cluster.local:4317"
+
+  Security__Jwt__Issuer: "agentsystem"
+  Security__Jwt__Audience: "agentsystem-api"
+  Security__Jwt__AccessTokenMinutes: "30"
+  Security__DefaultRateLimitPerMinute: "1200"
+---
+# Secrets are shown here as a template only. In a real cluster these values
+# should come from External Secrets, Sealed Secrets, or the cloud provider's
+# secret store - never from a file committed to source control.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: agentsystem-secrets
+  namespace: agentsystem
+type: Opaque
+stringData:
+  ConnectionStrings__Default: "REPLACE_ME"
+  VectorStore__ConnectionString: "REPLACE_ME"
+  MessageBus__ConnectionString: "REPLACE_ME"
+  AI__Providers__openai__ApiKey: "REPLACE_ME"
+  AI__Providers__claude__ApiKey: "REPLACE_ME"
+  # Must be at least 32 bytes.
+  Security__Jwt__SigningKey: "REPLACE_ME"
+  # Base64 of exactly 32 bytes for AES-256.
+  Security__EncryptionKey: "REPLACE_ME"
+---
+# One-shot job that applies schema changes ahead of a rollout. Run it as a Helm
+# pre-upgrade hook or an Argo CD PreSync hook.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: agentsystem-migrate
+  namespace: agentsystem
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: ghcr.io/coresystem/agentsystem-migrations:latest
+          args: ["--connection", "$(ConnectionStrings__Default)"]
+          envFrom:
+            - secretRef:
+                name: agentsystem-secrets
