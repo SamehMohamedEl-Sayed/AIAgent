@@ -1,0 +1,16 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+TestResults/
+coverage/
+artifacts/
+docs/pdf/*.pdf
+!docs/pdf/.gitkeep
+appsettings.Local.json
+*.db
+*.db-shm
+*.db-wal
+.env

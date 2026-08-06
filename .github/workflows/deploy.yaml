@@ -1,0 +1,122 @@
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        required: true
+        default: staging
+        type: choice
+        options: [staging, production]
+      image_tag:
+        description: Image tag to deploy
+        required: true
+        default: latest
+
+concurrency:
+  # One deployment per environment at a time; a newer commit waits rather than
+  # racing an in-flight rollout.
+  group: deploy-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging' || github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging-api.agentsystem.example.com
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure kubectl
+        uses: azure/k8s-set-context@v4
+        with:
+          method: kubeconfig
+          kubeconfig: ${{ secrets.KUBECONFIG_STAGING }}
+
+      # Schema changes run to completion before any new pod starts, so a rolling
+      # pod never talks to a schema it does not expect.
+      - name: Apply database migrations
+        run: |
+          kubectl -n agentsystem delete job agentsystem-migrate --ignore-not-found
+          kubectl -n agentsystem apply -f k8s/configmap.yaml
+          kubectl -n agentsystem wait --for=condition=complete job/agentsystem-migrate --timeout=600s
+
+      - name: Roll out the API
+        run: |
+          kubectl -n agentsystem set image deployment/agentsystem-api \
+            api=ghcr.io/${{ github.repository }}/agentsystem-api:${{ github.event.inputs.image_tag || 'latest' }}
+          kubectl -n agentsystem rollout status deployment/agentsystem-api --timeout=600s
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 30); do
+            if curl --fail --silent https://staging-api.agentsystem.example.com/health/ready; then
+              echo "Readiness confirmed."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The service did not become ready."
+          exit 1
+
+      - name: Roll back on failure
+        if: failure()
+        run: kubectl -n agentsystem rollout undo deployment/agentsystem-api
+
+  deploy-production:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
+    runs-on: ubuntu-latest
+    # The environment's protection rules provide the manual approval gate.
+    environment:
+      name: production
+      url: https://api.agentsystem.example.com
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure kubectl
+        uses: azure/k8s-set-context@v4
+        with:
+          method: kubeconfig
+          kubeconfig: ${{ secrets.KUBECONFIG_PRODUCTION }}
+
+      - name: Record the current revision for rollback
+        id: current
+        run: echo "revision=$(kubectl -n agentsystem rollout history deployment/agentsystem-api | tail -2 | head -1 | awk '{print $1}')" >> $GITHUB_OUTPUT
+
+      - name: Apply database migrations
+        run: |
+          kubectl -n agentsystem delete job agentsystem-migrate --ignore-not-found
+          kubectl -n agentsystem apply -f k8s/configmap.yaml
+          kubectl -n agentsystem wait --for=condition=complete job/agentsystem-migrate --timeout=900s
+
+      # Canary: one pod takes production traffic before the rest follow.
+      - name: Canary rollout
+        run: |
+          kubectl -n agentsystem patch deployment agentsystem-api \
+            -p '{"spec":{"strategy":{"rollingUpdate":{"maxSurge":1,"maxUnavailable":0}}}}'
+          kubectl -n agentsystem set image deployment/agentsystem-api \
+            api=ghcr.io/${{ github.repository }}/agentsystem-api:${{ github.event.inputs.image_tag }}
+          kubectl -n agentsystem rollout status deployment/agentsystem-api --timeout=900s
+
+      - name: Verify
+        run: |
+          curl --fail --silent https://api.agentsystem.example.com/health/ready
+          curl --fail --silent https://api.agentsystem.example.com/health
+
+      - name: Roll back on failure
+        if: failure()
+        run: |
+          kubectl -n agentsystem rollout undo deployment/agentsystem-api \
+            --to-revision=${{ steps.current.outputs.revision }}
+          kubectl -n agentsystem rollout status deployment/agentsystem-api --timeout=600s

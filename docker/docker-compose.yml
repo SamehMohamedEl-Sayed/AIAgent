@@ -1,0 +1,130 @@
+# Local development stack. Everything the platform can use is present but the
+# application starts fine with only the database - the rest degrade gracefully.
+#
+#   docker compose -f docker/docker-compose.yml up -d
+#
+name: agentsystem
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: "Server=sqlserver,1433;Database=AgentSystem;User Id=sa;Password=Str0ng!Passw0rd;TrustServerCertificate=True"
+      Infrastructure__DatabaseProvider: SqlServer
+      Infrastructure__MigrateOnStartup: "true"
+      Infrastructure__SeedOnStartup: "true"
+      Infrastructure__RedisConnectionString: "redis:6379"
+      # Ollama runs on the host network in most setups; adjust if it is containerised.
+      AI__Providers__ollama__BaseUrl: "http://ollama:11434"
+      VectorStore__Provider: PgVector
+      VectorStore__ConnectionString: "Host=postgres;Database=agentsystem;Username=postgres;Password=postgres"
+      MessageBus__Provider: RabbitMQ
+      MessageBus__ConnectionString: "amqp://guest:guest@rabbitmq:5672/"
+      Telemetry__OtlpEndpoint: "http://otel-collector:4317"
+      Security__Jwt__SigningKey: "compose-development-signing-key-change-me-32b"
+      Security__EncryptionKey: "3q2+796tvu/erb7v3q2+796tvu/erb7v3q2+796tvu8="
+      Seed__AdminPassword: "ChangeMe!123"
+    volumes:
+      - api-storage:/app/storage
+      - api-data:/app/data
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Str0ng!Passw0rd"
+      MSSQL_PID: Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  # PostgreSQL with pgvector, used for the vector store.
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: agentsystem
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d agentsystem"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+  # Local model runtime. Pull a model once the container is up:
+  #   docker compose exec ollama ollama pull llama3.1
+  #   docker compose exec ollama ollama pull nomic-embed-text
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+
+  seq:
+    image: datalust/seq:latest
+    environment:
+      ACCEPT_EULA: "Y"
+    ports:
+      - "5341:80"
+    volumes:
+      - seq-data:/data
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes:
+      - ./otel-collector.yaml:/etc/otel/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+
+volumes:
+  api-storage:
+  api-data:
+  sqlserver-data:
+  postgres-data:
+  redis-data:
+  rabbitmq-data:
+  ollama-models:
+  seq-data:

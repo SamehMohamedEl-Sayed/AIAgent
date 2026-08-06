@@ -1,0 +1,113 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentsystem
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentsystem-api
+  namespace: agentsystem
+  labels:
+    app.kubernetes.io/name: agentsystem-api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: agentsystem-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  # SignalR connections are long-lived; session affinity keeps a client on the
+  # pod holding its hub connection.
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: agentsystem-api
+  namespace: agentsystem
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    # Streaming endpoints must not be buffered by the proxy.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - api.agentsystem.example.com
+      secretName: agentsystem-tls
+  rules:
+    - host: api.agentsystem.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: agentsystem-api
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agentsystem-api
+  namespace: agentsystem
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: agentsystem-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # DNS.
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+    # Data stores and brokers inside the namespace.
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 1433
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 6379
+        - protocol: TCP
+          port: 5672
+        - protocol: TCP
+          port: 11434
+    # Outbound HTTPS for hosted AI providers and webhook delivery.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443

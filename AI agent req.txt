@@ -1,0 +1,733 @@
+CORE REQUIREMENTS
+1. Architecture Overview
+text
+Implement Clean Architecture with these strict layers:
+├── Domain Layer (Core)
+│   ├── Entities
+│   ├── Value Objects
+│   ├── Domain Events
+│   ├── Aggregates
+│   └── Interfaces (Repository contracts)
+├── Application Layer
+│   ├── Use Cases (Commands/Queries)
+│   ├── DTOs
+│   ├── Interfaces (Service contracts)
+│   ├── Mappings (AutoMapper profiles)
+│   └── Validators (FluentValidation)
+├── Infrastructure Layer
+│   ├── Data Access (EF Core 8)
+│   ├── External Services (AI providers)
+│   ├── Repositories
+│   ├── Caching (Redis)
+│   ├── Message Bus
+│   └── File Processing (Excel, CSV)
+├── Presentation Layer
+│   ├── API Controllers
+│   ├── Webhooks
+│   ├── Middleware
+│   └── DTOs for API
+└── Shared Kernel
+    ├── Cross-cutting concerns
+    ├── Common utilities
+    ├── Constants
+    └── Shared interfaces
+2. Agent System Core Components
+text
+A. Abstract Agent Architecture:
+   - BaseAgent abstract class with:
+     * AgentId (Guid)
+     * AgentName (string)
+     * AgentType (enum: Wakala, CustomerService, DataAnalysis, ReportGeneration, WorkflowAutomation, Custom)
+     * Configuration (Dictionary<string, object>)
+     * Permissions (List<Permission>)
+     * State (AgentState enum: Idle, Initializing, Ready, Processing, Completed, Failed, Error)
+     * Memory (IMemoryStore)
+     * Context (AgentContext)
+   
+   - AgentFactory:
+     * CreateAgent<T>() where T : BaseAgent
+     * RegisterAgentType(AgentType, Type)
+     * GetAgentConfiguration(AgentType)
+   
+   - AgentRegistry:
+     * RegisterAgent(Guid agentId, BaseAgent agent)
+     * GetAgent(Guid agentId)
+     * GetAllAgents()
+     * DiscoverAgents()
+     * UnregisterAgent(Guid agentId)
+   
+   - AgentLifecycleManager:
+     * InitializeAgent(Guid agentId)
+     * StartAgent(Guid agentId)
+     * PauseAgent(Guid agentId)
+     * ResumeAgent(Guid agentId)
+     * StopAgent(Guid agentId)
+     * DestroyAgent(Guid agentId)
+
+B. Agent Execution Pipeline:
+   - IAgentPipeline interface
+   - Middleware components:
+     * AuthenticationMiddleware
+     * AuthorizationMiddleware
+     * ValidationMiddleware
+     * LoggingMiddleware
+     * PerformanceMiddleware
+     * RetryMiddleware
+     * CircuitBreakerMiddleware
+     * CachingMiddleware
+     * TransformationMiddleware
+
+C. Agent Communication:
+   - Agent-to-Agent messaging
+   - Event publishing/subscribing
+   - Webhook notifications
+   - Streaming responses
+   - Batch processing support
+3. AI Provider Integration System
+text
+A. Core AI Service Abstraction:
+   public interface IAIService
+   {
+       Task<AIResponse> GenerateAsync(AIRequest request, CancellationToken cancellationToken = default);
+       Task<IAsyncEnumerable<AIResponse>> StreamAsync(AIRequest request, CancellationToken cancellationToken = default);
+       Task<EmbeddingResponse> CreateEmbeddingAsync(EmbeddingRequest request, CancellationToken cancellationToken = default);
+       Task<FunctionCallResponse> ExecuteFunctionAsync(FunctionCallRequest request, CancellationToken cancellationToken = default);
+       Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default);
+       Task<IEnumerable<AIModel>> GetAvailableModelsAsync(CancellationToken cancellationToken = default);
+   }
+
+B. Provider Implementations:
+   - OllamaProvider (offline/local):
+     * Local model management
+     * GPU support
+     * Model downloading/update
+     * Resource monitoring
+   
+   - OpenAIAssistantProvider:
+     * Assistant management
+     * Thread support
+     * File management
+     * Fine-tuning support
+   
+   - ClaudeProvider:
+     * Anthropic API integration
+     * Message batching
+     * Token counting
+     * Context management
+   
+   - CustomProvider:
+     * Generic HTTP client adapter
+     * OpenAPI/Swagger integration
+     * Webhook support
+
+C. Offline Mode Management:
+   - OfflineStateManager:
+     * Connection health monitoring
+     * Automatic failover
+     * Request queuing (with persistence)
+     * Local model fallback
+     * Response caching with TTL
+   
+   - OfflineQueue:
+     * Priority-based queuing
+     * Retry with exponential backoff
+     * Dead letter queue
+     * Queue persistence (SQLite)
+     * Process when online
+
+D. API Management:
+   - ApiEndpointManager:
+     * Dynamic endpoint configuration
+     * Environment-based URLs
+     * Load balancing
+     * Health checks
+   
+   - ApiKeyManager:
+     * Key rotation
+     * Encryption at rest
+     * Usage tracking
+     * Rate limiting per key
+   
+   - RateLimiter:
+     * Sliding window algorithm
+     * Per tenant/user/IP
+     * Burst handling
+     * Queue overflow handling
+4. Data Handling Layer
+text
+A. Data Provider Abstraction:
+   public interface IDataProvider
+   {
+       Task<T> GetByIdAsync<T>(object id, CancellationToken cancellationToken = default) where T : class;
+       Task<IEnumerable<T>> GetAllAsync<T>(CancellationToken cancellationToken = default) where T : class;
+       Task<IEnumerable<T>> FindAsync<T>(ISpecification<T> specification, CancellationToken cancellationToken = default) where T : class;
+       Task<T> AddAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class;
+       Task<T> UpdateAsync<T>(T entity, CancellationToken cancellationToken = default) where T : class;
+       Task DeleteAsync<T>(object id, CancellationToken cancellationToken = default) where T : class;
+       Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+       Task<IEnumerable<T>> QueryAsync<T>(string query, object parameters, CancellationToken cancellationToken = default);
+   }
+
+B. Specific Data Providers:
+   - SqlDataProvider:
+     * Entity Framework Core 8 with SQL Server/PostgreSQL
+     * Code-first migrations
+     * Complex query support
+     * Stored procedure execution
+     * Change tracking
+   
+   - VectorDataProvider:
+     * PostgreSQL with pgvector
+     * Cosine similarity search
+     * Nearest neighbor queries
+     * Hybrid search (vector + keyword)
+     * Index management
+   
+   - ExcelDataProvider:
+     * EPPlus for .xlsx files
+     * Data import/export
+     * Template generation
+     * Formula support
+     * Formatting
+   
+   - CsvDataProvider:
+     * CsvHelper integration
+     * Delimiter options
+     * Encoding support
+     * Batch processing
+   
+   - RestApiDataProvider:
+     * HTTP client with Polly
+     * OAuth2 support
+     * Response caching
+     * Schema validation
+     * Pagination handling
+
+C. Data Models:
+   - Domain Entities:
+     * Rich behavior
+     * Domain invariants
+     * Encapsulation
+     * Domain events
+   
+   - Value Objects:
+     * Immutability
+     * Structural equality
+     * Validation in constructor
+     * Examples: Email, PhoneNumber, Money, Address, AgentConfiguration, PermissionSet
+   
+   - Aggregates:
+     * Agent aggregate root
+     * Conversation aggregate root
+     * Document aggregate root
+     * User aggregate root
+     * Tenant aggregate root
+
+D. Data Operations:
+   - Repository Pattern with Unit of Work
+   - Specification Pattern for queries
+   - Full-text search with ranking
+   - Vector similarity search
+   - Data transformation pipelines
+   - Bulk operations with partitioning
+   - Data versioning
+   - Soft delete
+   - Audit trail
+5. Security & Permission System
+text
+A. Authorization System:
+   - Role-Based Access Control (RBAC):
+     * Default roles: Admin, Manager, Agent, User, Viewer
+     * Custom role creation
+     * Role hierarchy
+     * Permission inheritance
+   
+   - Attribute-Based Access Control (ABAC):
+     * Fine-grained permissions
+     * Dynamic evaluation
+     * Policy-based authorization
+   
+   - Permission Evaluator:
+     * Permission: CreateAgent, ExecuteAgent, ViewData, ExportData, ManageUsers, ConfigureSystem, etc.
+     * Permission sets per agent type
+     * Runtime permission checks
+     * Override capabilities
+
+B. Security Implementation:
+   - Authentication:
+     * JWT bearer token
+     * API key authentication
+     * OAuth2/OpenID Connect
+     * Windows Authentication (optional)
+     * Multi-factor authentication
+   
+   - Security Features:
+     * Data encryption at rest (AES-256)
+     * TLS 1.3 for all communications
+     * Input validation and sanitization
+     * Output encoding
+     * SQL injection prevention (parameterized queries)
+     * XSS prevention
+     * CSRF protection
+     * Rate limiting
+     * Brute force protection
+     * Session management
+     * Secure cookie handling
+     * Audit logging (who, what, when, where)
+6. Agent Implementation Examples
+text
+A. Wakala Agent (Financial/Contract Management):
+   - Functions:
+     * CreateContract(ContractData)
+     * ReviewContract(Guid contractId)
+     * ValidateTerms(TermValidationRequest)
+     * GenerateWakalaReport(ReportParameters)
+     * UpdateWakalaStatus(StatusUpdateRequest)
+     * CalculateReturns(CalculationRequest)
+     * AuditTrail(Guid contractId)
+   
+   - Data Sources:
+     * SQL database (contracts, transactions)
+     * Document storage (PDF contracts)
+     * Excel files (financial models)
+     * External APIs (payment gateways)
+   
+   - Permissions:
+     * CreateContract: [Admin, Manager]
+     * ReviewContract: [Admin, Manager, Auditor]
+     * GenerateReport: [Admin, Manager, Agent]
+     * UpdateStatus: [Admin]
+
+B. Customer Service Agent:
+   - Functions:
+     * HandleInquiry(InquiryRequest)
+     * SearchKnowledgeBase(SearchQuery)
+     * CreateSupportTicket(TicketData)
+     * UpdateTicketStatus(TicketUpdate)
+     * GetTicketHistory(Guid customerId)
+     * SentimentAnalysis(string text)
+     * ChatContinuation(ChatHistory)
+     * EscalateToHuman(EscalationRequest)
+   
+   - Data Sources:
+     * Customer database
+     * Knowledge base (vector)
+     * Document store (PDFs, manuals)
+     * Support ticket system
+     * Chat history
+     * Product catalog
+   
+   - Permissions:
+     * HandleInquiry: [All authenticated]
+     * ViewSensitiveData: [Manager, Admin]
+     * EscalateTicket: [All agents]
+     * ResolveTicket: [SeniorAgent, Manager]
+
+C. Generic Agent Framework:
+   - Custom Agent Creation:
+     * Define capabilities (functions)
+     * Configure permissions
+     * Set data sources
+     * Define prompts/templates
+     * Create workflows
+     * Establish monitoring
+RECOMMENDED ENTERPRISE FEATURES
+1. Observability & Monitoring
+text
+A. Telemetry Integration:
+   - OpenTelemetry with exporters to:
+     * Azure Application Insights
+     * AWS X-Ray
+     * Jaeger/Zipkin (distributed tracing)
+     * Prometheus (metrics)
+   
+   - Custom Metrics:
+     * Agent execution time
+     * Token usage per request
+     * Success/failure rates
+     * Queue length
+     * Cache hit rates
+     * API latency per provider
+     * Memory usage
+     * CPU utilization
+   
+   - Health Checks:
+     * Database connectivity
+     * AI provider availability
+     * Cache availability
+     * Message bus connectivity
+     * Disk space
+     * Memory thresholds
+   
+   - Logging:
+     * Structured logging with Serilog
+     * Log levels: Trace, Debug, Info, Warn, Error, Fatal
+     * Log enrichment (tenant, user, correlation-id)
+     * Log sinks: Console, File, Database, Elasticsearch, Seq
+     * Sensitive data masking
+
+B. Performance Monitoring:
+   - Application Performance Monitoring (APM)
+   - Real User Monitoring (RUM)
+   - Synthetic monitoring
+   - Service Level Indicators (SLIs)
+   - Service Level Objectives (SLOs)
+   - Error budget tracking
+2. DevOps & Deployment
+text
+A. Containerization:
+   - Docker multi-stage builds
+   - Docker Compose for local development
+   - Kubernetes deployments:
+     * Helm charts
+     * Horizontal Pod Autoscaling
+     * Readiness/ Liveness probes
+     * Pod security policies
+     * Network policies
+     * Persistent volumes
+   
+B. CI/CD Pipeline (GitHub Actions/GitLab CI/Azure DevOps):
+   - Build stage:
+     * .NET 10 build
+     * Run unit tests
+     * Run integration tests
+     * Run security scans (SAST/DAST)
+     * Code quality checks
+     * Build Docker image
+     * Push to container registry
+   
+   - Deploy stage:
+     * Blue-green deployment
+     * Canary releases
+     * Rollback capability
+     * Database migrations
+     * Environment configuration
+   
+C. Environment Strategy:
+   - Development
+   - Testing/QA
+   - Staging/UAT
+   - Production
+   - Disaster Recovery
+   - Each with isolated resources
+3. Developer Experience
+text
+A. API Documentation:
+   - Swagger/OpenAPI 3.0
+   - Auto-generated from code
+   - Interactive API testing
+   - Examples for each endpoint
+   - Versioning (v1, v2, etc.)
+   - Deprecation policies
+   
+B. Testing Framework:
+   - Unit Tests (xUnit/NUnit):
+     * Test all domain logic
+     * Mock external dependencies
+     * Code coverage > 80%
+   
+   - Integration Tests:
+     * Test API endpoints
+     * Test database interactions
+     * Test AI provider integration
+     * Test external APIs with WireMock
+     * Test with TestContainers
+   
+   - Performance Tests:
+     * Load testing (JMeter/k6)
+     * Stress testing
+     * Scalability testing
+     * BenchmarkDotNet for microbenchmarks
+   
+C. Developer Tools:
+   - Code generation templates
+   - Entity Framework migrations
+   - Seed data generation
+   - Development environment setup scripts
+   - Debug tools and logging
+4. Enterprise Integration
+text
+A. Event-Driven Architecture:
+   - Message Bus integration:
+     * RabbitMQ
+     * Azure Service Bus
+     * AWS SQS/SNS
+     * Apache Kafka
+   
+   - Event Types:
+     * AgentCreatedEvent
+     * AgentExecutedEvent
+     * AgentFailedEvent
+     * DataChangedEvent
+     * PermissionChangedEvent
+     * UserActivityEvent
+     * SystemAlertEvent
+   
+   - Event Handling:
+     * At-least-once delivery
+     * Dead letter queues
+     * Retry policies
+     * Event versioning
+     * Schema registry
+
+B. Webhook System:
+   - Webhook management:
+     * Create/Update/Delete webhooks
+     * Event subscription
+     * Filtering
+     * Retry with exponential backoff
+     * Signature verification
+     * Rate limiting per webhook
+   
+   - Webhook delivery:
+     * Asynchronous delivery
+     * Batching
+     * Circuit breaker per endpoint
+     * Logging of all deliveries
+
+C. Integration Patterns:
+   - Enterprise Integration Patterns:
+     * Message routing
+     * Message transformation
+     * Aggregation
+     * Splitter
+     * Content-based router
+     * Recipient list
+   - Support for:
+     * SOAP web services
+     * REST APIs
+     * gRPC
+     * GraphQL
+     * WebSockets (SignalR)
+5. Performance Optimization
+text
+A. Caching Strategy:
+   - Multi-level caching:
+     * In-memory (IMemoryCache)
+     * Distributed (Redis)
+     * Response caching
+     * Query result caching
+   
+   - Cache Invalidation:
+     * Time-based expiration
+     * Event-based invalidation
+     * Manual invalidation
+     * Cache stampede prevention
+   
+   - Cache Providers:
+     * Redis Cache
+     * SQL Server cache
+     * In-memory cache for development
+
+B. Database Optimization:
+   - Indexing strategy:
+     * B-tree indexes
+     * Full-text indexes
+     * Vector indexes (IVFFlat, HNSW)
+     * Composite indexes
+     * Filtered indexes
+   
+   - Query optimization:
+     * Use of Materialized Views
+     * Query plan analysis
+     * N+1 query prevention
+     * Eager/Lazy loading strategies
+     * Stored procedures for complex queries
+   
+   - Connection management:
+     * Connection pooling
+     * Read replicas for reporting
+     * Write-through caching
+     * Transaction optimization
+
+C. Code Optimization:
+   - Async/await throughout
+   - Use of Span<T> and Memory<T>
+   - ArrayPool for large arrays
+   - Object pooling
+   - String interpolation
+   - Efficient serialization (System.Text.Json)
+   - Lazy initialization
+   - Parallel processing where appropriate
+TECHNICAL STACK DETAILS
+Core Framework & Libraries
+text
+Framework: .NET 10 (Preview/SDK 10.0.100+)
+- Native AOT compilation support
+- Enhanced JSON serialization
+- Better performance with Span<T>
+- Minimal APIs for microservices
+- Improved logging and diagnostics
+
+ORM: Entity Framework Core 8
+- Code-first migrations
+- Query interception
+- Interceptors for auditing
+- Global query filters (multi-tenant)
+- Shadow properties
+
+Mediation: MediatR 12+
+- CQRS implementation
+- Pipeline behaviors
+- Notification handling
+- Request/Response abstraction
+
+Validation: FluentValidation 11+
+- Rule-based validation
+- Custom validators
+- Async validation
+- Validation pipeline
+
+Mapping: AutoMapper 12+
+- Profiles for mapping
+- Custom resolvers
+- Value converters
+- Conditional mapping
+
+Logging: Serilog 3+
+- Structured logging
+- Enrichment
+- Sinks: Console, File, Application Insights, Seq, Elasticsearch
+- Log context
+
+Resilience: Polly 8+
+- Retry policies
+- Circuit breaker
+- Timeout policies
+- Fallback policies
+- Bulkhead isolation
+
+HTTP Client: Refit 7+ with Polly
+- Type-safe HTTP client
+- Retry policies
+- Circuit breaker
+- Header management
+
+Caching: StackExchange.Redis 2+
+- Distributed cache
+- Pub/Sub capabilities
+- Locking (RedLock)
+- Geospatial
+
+Serialization: System.Text.Json 8+
+- Fast JSON serialization
+- Custom converters
+- JsonSchema support
+- Polymorphic serialization
+
+Documentation: Swashbuckle 6+ / NSwag
+- OpenAPI 3.0
+- Auto-generated client SDKs
+- Interactive API testing
+
+Authentication: Microsoft.AspNetCore.Authentication.JwtBearer 8+
+- JWT validation
+- Multi-auth providers
+- Claims transformation
+
+Database:
+- Primary: SQL Server 2022 / PostgreSQL 16
+- Vector: PostgreSQL with pgvector 0.5+
+- Search: Elasticsearch 8+
+- Cache: Redis 7+
+
+Monitoring:
+- OpenTelemetry .NET 1.7+
+- Application Insights 2.22+
+- Prometheus 8+
+- Grafana dashboards
+
+Testing:
+- xUnit 2.6+
+- NSubstitute 5.1+
+- AutoFixture 4.18+
+- FluentAssertions 6.12+
+- TestContainers 3.8+
+- WireMock.Net 1.5+
+- BenchmarkDotNet 0.13+
+Project Structure & Naming Conventions
+text
+Solution: AgentSystem.sln
+├── src/
+│   ├── AgentSystem.Domain/
+│   │   ├── Entities/
+│   │   ├── ValueObjects/
+│   │   ├── Aggregates/
+│   │   ├── Enums/
+│   │   ├── Events/
+│   │   ├── Exceptions/
+│   │   ├── Interfaces/
+│   │   └── AgentSystem.Domain.csproj
+│   ├── AgentSystem.Application/
+│   │   ├── UseCases/
+│   │   │   ├── Agents/
+│   │   │   ├── Conversations/
+│   │   │   ├── DataAccess/
+│   │   │   ├── Permissions/
+│   │   │   └── System/
+│   │   ├── DTOs/
+│   │   ├── Interfaces/
+│   │   ├── Mappings/
+│   │   ├── Validators/
+│   │   ├── Behaviors/
+│   │   ├── Common/
+│   │   └── AgentSystem.Application.csproj
+│   ├── AgentSystem.Infrastructure/
+│   │   ├── Data/
+│   │   │   ├── Context/
+│   │   │   ├── Configurations/
+│   │   │   ├── Migrations/
+│   │   │   ├── Repositories/
+│   │   │   └── UnitOfWork/
+│   │   ├── AIProviders/
+│   │   │   ├── Ollama/
+│   │   │   ├── OpenAI/
+│   │   │   ├── Claude/
+│   │   │   └── Custom/
+│   │   ├── Services/
+│   │   │   ├── Cache/
+│   │   │   ├── MessageBus/
+│   │   │   ├── FileProcessing/
+│   │   │   └── ExternalApis/
+│   │   ├── Security/
+│   │   ├── Middleware/
+│   │   ├── Extensions/
+│   │   └── AgentSystem.Infrastructure.csproj
+│   └── AgentSystem.API/
+│       ├── Controllers/
+│       ├── Middleware/
+│       ├── Filters/
+│       ├── Models/
+│       ├── Configuration/
+│       ├── Program.cs
+│       ├── Startup.cs
+│       └── AgentSystem.API.csproj
+├── tests/
+│   ├── AgentSystem.Domain.Tests/
+│   ├── AgentSystem.Application.Tests/
+│   ├── AgentSystem.Infrastructure.Tests/
+│   └── AgentSystem.API.Tests/
+├── docs/
+│   ├── architecture/
+│   ├── api/
+│   ├── deployment/
+│   └── user-guide/
+├── scripts/
+│   ├── database/
+│   ├── deployment/
+│   └── development/
+├── docker/
+│   ├── Dockerfile
+│   └── docker-compose.yml
+├── k8s/
+│   ├── deployment.yaml
+│   ├── service.yaml
+│   ├── configmap.yaml
+│   ├── secrets.yaml
+│   └── ingress.yaml
+├── .github/
+│   └── workflows/
+│       ├── build.yaml
+│       ├── test.yaml
+│       └── deploy.yaml
+└── README.md
