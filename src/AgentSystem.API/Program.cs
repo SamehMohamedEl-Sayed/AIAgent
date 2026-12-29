@@ -194,8 +194,18 @@ static async Task InitialiseDatabaseAsync(IServiceProvider services, IConfigurat
         {
             if (configuration.GetValue("Infrastructure:MigrateOnStartup", environment.IsDevelopment()))
             {
-                await context.Database.MigrateAsync().ConfigureAwait(false);
-                logger.LogInformation("Database migrations applied");
+                // No migration is committed yet, so a new database is created from
+                // the model. MigrateAsync takes over once the first one exists.
+                if (context.Database.GetMigrations().Any())
+                {
+                    await context.Database.MigrateAsync().ConfigureAwait(false);
+                    logger.LogInformation("Database migrations applied");
+                }
+                else
+                {
+                    await context.Database.EnsureCreatedAsync().ConfigureAwait(false);
+                    logger.LogInformation("Database schema created from the model");
+                }
             }
         }
         else
