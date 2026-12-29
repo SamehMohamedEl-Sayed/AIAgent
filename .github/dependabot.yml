@@ -27,3 +27,7 @@ updates:
     directory: /docker
     schedule:
       interval: monthly
+    ignore:
+      # The image version follows the target framework, so upgrade them together.
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
