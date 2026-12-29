@@ -77,7 +77,7 @@
   <ItemGroup Label="File processing">
     <!-- ClosedXML (MIT) is used instead of EPPlus 5+, which requires a commercial licence. -->
     <PackageVersion Include="ClosedXML" Version="0.105.1" />
-    <PackageVersion Include="CsvHelper" Version="33.1.0" />
+    <PackageVersion Include="CsvHelper" Version="34.1.0" />
   </ItemGroup>
 
   <ItemGroup Label="Extensions">
