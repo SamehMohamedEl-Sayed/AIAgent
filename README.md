@@ -1,6 +1,6 @@
 # AgentSystem
 
-[![build](https://github.com/SamehMohamedEl-Sayed/AIAgent/actions/workflows/build.yaml/badge.svg)](https://github.com/SamehMohamedEl-Sayed/AIAgent/actions/workflows/build.yaml)
+[![build](https://github.com/SamehNajim/AIAgent/actions/workflows/build.yaml/badge.svg)](https://github.com/SamehNajim/AIAgent/actions/workflows/build.yaml)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -48,7 +48,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). The developme
 profile uses SQLite and an in-memory vector store, so no containers are required.
 
 ```powershell
-git clone https://github.com/SamehMohamedEl-Sayed/AIAgent.git
+git clone https://github.com/SamehNajim/AIAgent.git
 cd AIAgent
 ./scripts/development/setup.ps1 -SkipDocker -SkipModels
 dotnet run --project src/AgentSystem.API
