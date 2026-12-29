@@ -90,7 +90,7 @@ Write-Host @"
 
 Next steps:
   Run the API             dotnet run --project src/AgentSystem.API
-  Swagger UI              https://localhost:7001/swagger
+  Swagger UI              https://localhost:60145/swagger
   Seeded administrator    admin@agentsystem.local / ChangeMe!123
   Run the tests           dotnet test
   Generate the PDF docs   dotnet run --project tools/AgentSystem.DocGen

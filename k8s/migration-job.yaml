@@ -1,0 +1,22 @@
+# One-shot job that applies schema changes ahead of a rollout. CI does not build
+# this image: package the output of
+#   scripts/database/manage-migrations.ps1 -Action bundle
+# in an image and set its name below before the first deployment.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: agentsystem-migrate
+  namespace: agentsystem
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: REPLACE_WITH_YOUR_MIGRATIONS_IMAGE
+          args: ["--connection", "$(ConnectionStrings__Default)"]
+          envFrom:
+            - secretRef:
+                name: agentsystem-secrets

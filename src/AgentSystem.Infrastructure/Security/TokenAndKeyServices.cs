@@ -187,7 +187,7 @@ public sealed class ApiKeyManager : IApiKeyManager
         await _repository.AddAsync(apiKey, cancellationToken).ConfigureAwait(false);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        _logger.LogInformation("API key {ApiKeyId} ({Name}) issued for tenant {TenantId}", apiKey.Id, name, tenantId);
+        _logger.LogInformation("API key {ApiKeyId} issued for tenant {TenantId}", apiKey.Id, tenantId);
 
         // The plaintext is returned exactly once and never stored.
         return new ApiKeyIssueResult(apiKey.Id, plainText, prefix, apiKey.ExpiresAt);
@@ -271,7 +271,7 @@ public sealed class ApiKeyManager : IApiKeyManager
         _repository.Update(apiKey);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        _logger.LogWarning("API key {ApiKeyId} revoked: {Reason}", apiKeyId, reason);
+        _logger.LogWarning("API key {ApiKeyId} revoked", apiKeyId);
     }
 
     private static string Base64UrlEncode(byte[] bytes)
