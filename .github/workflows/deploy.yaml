@@ -1,10 +1,11 @@
 name: deploy
 
+permissions:
+  contents: read
+
+# Manual only. Before the first run, set the KUBECONFIG_STAGING and
+# KUBECONFIG_PRODUCTION secrets and replace the example.com addresses.
 on:
-  workflow_run:
-    workflows: [build]
-    types: [completed]
-    branches: [main, master]
   workflow_dispatch:
     inputs:
       environment:
@@ -26,7 +27,7 @@ concurrency:
 
 jobs:
   deploy-staging:
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging' || github.event_name == 'workflow_run'
+    if: github.event.inputs.environment == 'staging'
     runs-on: ubuntu-latest
     environment:
       name: staging

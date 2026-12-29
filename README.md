@@ -1,145 +1,184 @@
 # AgentSystem
 
-Enterprise AI agent platform built on .NET 10 with Clean Architecture, DDD and
-CQRS. Agents are defined as data, executed through a middleware pipeline, and
-served by pluggable AI providers with offline failover.
+[![build](https://github.com/SamehMohamedEl-Sayed/AIAgent/actions/workflows/build.yaml/badge.svg)](https://github.com/SamehMohamedEl-Sayed/AIAgent/actions/workflows/build.yaml)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+AgentSystem is a .NET backend for running AI agents against business data. It uses
+Clean Architecture, Domain-Driven Design and CQRS.
+
+Permissions, audit, tenant isolation, rate limits, caching and provider failover are
+handled by the platform. An agent class contains only its own capabilities, and the
+domain model still decides which state changes are valid.
+
+## Contents
+
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Example](#example)
+- [What is included](#what-is-included)
+- [Design decisions](#design-decisions)
+- [Project layout](#project-layout)
+- [Configuration](#configuration)
+- [Documentation](#documentation)
+- [Project status](#project-status)
+
+## How it works
+
+```mermaid
+flowchart LR
+    Client --> API["API<br/>auth, tenancy, rate limits"]
+    API --> CQRS["Use cases<br/>CQRS with MediatR"]
+    CQRS --> Pipeline["Agent pipeline<br/>10 middleware stages"]
+    Pipeline --> Agent["Agent capability"]
+    Agent --> AI["Resilient AI service<br/>cache and failover"]
+    Agent --> Domain["Domain aggregates"]
+    AI --> Providers["Ollama, OpenAI, Claude,<br/>custom HTTP"]
+    AI -. offline .-> Queue[("Durable queue")]
+    Domain --> DB[("Database and outbox")]
+    DB --> Bus["RabbitMQ and webhooks"]
+```
+
+Business rules live on the domain aggregates, not in the agents. If a model asks for
+an invalid transition, the aggregate rejects it.
 
 ## Quick start
 
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). The development
+profile uses SQLite and an in-memory vector store, so no containers are required.
+
 ```powershell
-./scripts/development/setup.ps1
+git clone https://github.com/SamehMohamedEl-Sayed/AIAgent.git
+cd AIAgent
+./scripts/development/setup.ps1 -SkipDocker -SkipModels
 dotnet run --project src/AgentSystem.API
 ```
 
-Swagger UI is at `/swagger`. The seeded administrator is
+Open `http://localhost:60146/swagger` and sign in with the development-only account
 `admin@agentsystem.local` / `ChangeMe!123`.
 
-The development profile uses SQLite and an in-memory vector store, so no
-container is required. For the full stack:
+AI answers need a provider. Run the setup script without `-SkipModels` to use local
+Ollama models, or add an OpenAI or Claude key as shown in
+[Configuration](#configuration).
+
+For the full stack with SQL Server, PostgreSQL, Redis and RabbitMQ:
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d
 ```
 
-## Layout
+## Example
 
-```text
-src/
-  AgentSystem.SharedKernel     Result, guards, permission constants, ambient context
-  AgentSystem.Domain           Aggregates, value objects, domain events, specifications
-  AgentSystem.Application      Agent runtime, execution pipeline, CQRS use cases
-  AgentSystem.Infrastructure   EF Core, AI providers, caching, messaging, security
-  AgentSystem.API              Controllers, middleware, auth, SignalR, health checks
-tests/                         133 tests across the four layers
-tools/AgentSystem.DocGen       Renders docs/source/*.md to docs/pdf/*.pdf
-docs/source                    Technical documentation (Markdown)
-docs/pdf                       Generated PDFs, one per part plus a combined volume
-docker/  k8s/  scripts/  .github/workflows/
+Sign in and list the agents. Responses use camelCase JSON:
+
+```bash
+TOKEN=$(curl -sk https://localhost:60145/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@agentsystem.local","password":"ChangeMe!123"}' | jq -r .accessToken)
+
+curl -sk https://localhost:60145/api/v1/agents -H "Authorization: Bearer $TOKEN"
 ```
 
-Dependencies point inwards only. Domain and Application declare interfaces;
-Infrastructure implements them.
+Then run one capability of an agent:
 
-## What it does
+```bash
+curl -sk https://localhost:60145/api/v1/agents/<agent-id>/execute \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"capability":"CalculateReturns","arguments":{"contractId":"<contract-id>"}}'
+```
 
-* **Agents** — `BaseAgent` subclasses declare capabilities as attributed methods;
-  a factory resolves stored definitions to runtime instances; a lifecycle manager
-  drives a validated state machine.
-* **Execution pipeline** — ten ordered middleware stages: logging, performance,
-  authentication, authorisation, rate limiting, validation, caching, circuit
-  breaker, retry, transformation.
-* **AI providers** — Ollama, OpenAI, Claude and a generic HTTP adapter behind one
-  interface, with response caching, cross-provider failover and a durable SQLite
-  queue for offline operation.
-* **Data** — repositories with the specification pattern, plus a uniform provider
-  abstraction over SQL, vector (pgvector), Excel, CSV and REST sources.
-* **Security** — JWT and API-key authentication, RBAC with role inheritance,
-  configuration-driven ABAC policies, AES-256-GCM secrets, sliding-window rate
-  limiting, and an interceptor-written audit trail.
-* **Integration** — transactional outbox, RabbitMQ or in-memory bus, signed
-  webhooks with retries and per-endpoint circuit breakers, SSE and SignalR
-  streaming.
-* **Observability** — Serilog with masking, OpenTelemetry traces and metrics over
-  OTLP, and health endpoints designed so a dependency outage does not restart the
-  fleet.
-
-## Shipped agents
+## What is included
 
 | Agent | Purpose |
 | --- | --- |
-| `WakalaAgent` | Islamic-finance agency contracts: creation, review, term validation, return calculation, reporting, audit trail |
-| `CustomerServiceAgent` | Retrieval-grounded support: knowledge-base answers with citations, ticketing, sentiment, escalation |
-| `GenericAgent` | Configuration-driven: capabilities declared as prompt templates, no code required |
+| `WakalaAgent` | Wakala (Islamic-finance agency) contracts: creation, review, term validation, return calculation, reporting |
+| `CustomerServiceAgent` | Support answers with citations from a knowledge base, ticketing, sentiment and escalation |
+| `GenericAgent` | New agents defined by configuration and prompt templates, without code |
 
-## Documentation
+| Area | Features |
+| --- | --- |
+| Execution | Logging, performance, authentication, authorisation, rate limiting, validation, caching, circuit breaker, retry and transformation stages |
+| AI providers | One interface for every provider, response caching, failover, and a durable offline queue |
+| Data | EF Core with specifications; SQL, pgvector, Excel, CSV and REST sources |
+| Security | JWT and API keys, role inheritance, attribute-based policies, AES-256-GCM secrets, audit trail |
+| Integration | Transactional outbox, RabbitMQ, signed webhooks, SSE and SignalR streaming |
+| Observability | Serilog with masking, OpenTelemetry traces and metrics, separate live and ready health checks |
 
-### For AI coding agents and new contributors
+## Design decisions
 
-* **`CLAUDE.md`** — project context: layer rules, non-negotiables, known traps,
-  definition of done. Read this first.
-* **`docs/ai-playbooks/`** — step-by-step recipes for extending the system:
-  adding an agent, adding a capability, adding an AI provider, adding a pipeline
-  stage, plus a conventions-and-pitfalls reference.
+| Decision | Why |
+| --- | --- |
+| Agents are data, not only classes | A new agent can be added by configuration, without a deployment |
+| Transactional outbox instead of direct publishing | An event is never sent for a rolled-back change, nor lost for a committed one |
+| Two pipelines | MediatR behaviours wrap every use case; agent middleware wraps only AI capabilities |
+| Tenant filter in the `DbContext` | A query that forgets its tenant returns nothing instead of another tenant's rows |
+| Hand-written DTO mapping | A renamed property fails the build instead of disappearing from the API |
 
-### Reference
+The [architecture overview](docs/source/01-architecture-overview.md) explains the
+trade-offs in detail.
 
-Twelve parts in `docs/source/`, generated to PDF in `docs/pdf/`:
+## Project layout
 
-1. Architecture Overview
-2. Agent System Core
-3. AI Provider Integration
-4. Data Handling Layer
-5. Security and Permissions
-6. Agent Implementations
-7. Observability and Monitoring
-8. DevOps and Deployment
-9. Developer Experience and Testing
-10. Enterprise Integration
-11. Performance Optimization
-12. Customization Guide
-
-```bash
-dotnet run --project tools/AgentSystem.DocGen
+```text
+src/
+  AgentSystem.SharedKernel     Result type, guards, permissions, ambient context
+  AgentSystem.Domain           Aggregates, value objects, domain events
+  AgentSystem.Application      Agent runtime, pipeline, use cases
+  AgentSystem.Infrastructure   EF Core, AI providers, cache, messaging, security
+  AgentSystem.API              Controllers, middleware, SignalR, health checks
+tests/                         138 tests across the four layers
+tools/AgentSystem.DocGen       Renders the documentation to PDF
+docs/                          Technical documentation and playbooks
+docker/  k8s/  scripts/        Containers, Kubernetes manifests, automation
 ```
 
-## Common commands
+Dependencies point inwards only: Domain and Application declare interfaces, and
+Infrastructure implements them.
 
 ```bash
 dotnet build AgentSystem.sln
 dotnet test
-dotnet test --collect:"XPlat Code Coverage"
-
-./scripts/database/manage-migrations.ps1 -Action add -Name MyMigration
-./scripts/database/manage-migrations.ps1 -Action bundle
-
-docker build -f docker/Dockerfile -t agentsystem-api:local .
-kubectl apply -f k8s/
 ```
 
-## Configuration essentials
+## Configuration
 
-Secrets never belong in `appsettings.json`:
+Keep secrets out of `appsettings.json`. In development, use user secrets:
 
 ```bash
-dotnet user-secrets set "Security:Jwt:SigningKey" "<32+ bytes>" --project src/AgentSystem.API
-dotnet user-secrets set "Security:EncryptionKey" "<base64 32 bytes>" --project src/AgentSystem.API
-dotnet user-secrets set "AI:Providers:openai:ApiKey" "sk-..." --project src/AgentSystem.API
+dotnet user-secrets set "AI:Providers:openai:ApiKey" "<key>" --project src/AgentSystem.API
+dotnet user-secrets set "AI:Providers:claude:ApiKey" "<key>" --project src/AgentSystem.API
 ```
 
-Environment variables use `__` for nesting:
-`AI__Providers__openai__ApiKey=sk-...`
+In containers, use environment variables with `__` for nesting, such as
+`AI__Providers__openai__ApiKey`. The
+[customization guide](docs/source/12-customization-guide.md) lists every setting.
 
-See part 12 for the full configuration reference and every extension point.
+## Documentation
 
-## Licensing notes
+| Parts 1 to 6 | Parts 7 to 12 |
+| --- | --- |
+| [1. Architecture overview](docs/source/01-architecture-overview.md) | [7. Observability and monitoring](docs/source/07-observability-and-monitoring.md) |
+| [2. Agent system core](docs/source/02-agent-system-core.md) | [8. DevOps and deployment](docs/source/08-devops-and-deployment.md) |
+| [3. AI provider integration](docs/source/03-ai-provider-integration.md) | [9. Developer experience and testing](docs/source/09-developer-experience-and-testing.md) |
+| [4. Data handling layer](docs/source/04-data-handling-layer.md) | [10. Enterprise integration](docs/source/10-enterprise-integration.md) |
+| [5. Security and permissions](docs/source/05-security-and-permissions.md) | [11. Performance optimization](docs/source/11-performance-optimization.md) |
+| [6. Agent implementations](docs/source/06-agent-implementations.md) | [12. Customization guide](docs/source/12-customization-guide.md) |
 
-Package versions are pinned in `Directory.Packages.props` for licence reasons as
-well as compatibility:
+To extend the system, start with the [playbooks](docs/ai-playbooks/README.md):
+step-by-step recipes for adding an agent, a capability, an AI provider or a
+pipeline stage.
 
-| Package | Pin | Reason |
-| --- | --- | --- |
-| MediatR | 12.x | 13+ is commercial |
-| AutoMapper | 12.x | 13+ is commercial |
-| FluentAssertions | 6.x | 8+ is commercial |
-| ClosedXML | current | MIT, used instead of EPPlus 5+ which is commercial |
-| QuestPDF | current | Community licence — review before commercial distribution |
+## Project status
+
+This is a reference implementation. The build, tests, dependency audit, CodeQL and
+image scan run on every push. The deployment workflow is a template: start it by
+hand after you connect your own Kubernetes cluster.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to work on the code and
+[SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## License
+
+Released under the [MIT License](LICENSE). Some packages are pinned for licence
+reasons: MediatR to 12.x and FluentAssertions to 6.x, because later versions are
+commercial. QuestPDF, used only to generate the PDFs, has its own community licence.
