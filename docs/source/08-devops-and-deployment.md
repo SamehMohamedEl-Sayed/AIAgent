@@ -114,6 +114,17 @@ defeating the purpose.
 Migrations are **not** applied by application pods in production. `Program.cs`
 defaults `MigrateOnStartup` to the development environment only.
 
+No migration is committed yet. Until the first one exists, development creates the
+schema from the model with `EnsureCreated`. Create one before the first production
+deployment:
+
+```bash
+./scripts/database/manage-migrations.ps1 -Action add -Name InitialCreate -Provider SqlServer
+```
+
+A database made by `EnsureCreated` has no migration history, so delete the local
+database when you switch.
+
 Preferred approach — a migration bundle, a self-contained executable that needs
 neither the SDK nor the application on the deployment host:
 
@@ -135,8 +146,8 @@ Alternatives:
 `DesignTimeDbContextFactory` reads the provider and connection string from
 environment variables, so the same script targets SQL Server or SQLite.
 
-In the cluster, migrations run as a `Job` that must complete before pods roll —
-wired as a Helm pre-upgrade hook or an Argo CD PreSync hook. A rolling pod
+In the cluster, migrations run as a `Job` (`k8s/migration-job.yaml`) that must
+complete before pods roll. CI does not build its image, so set your own there. A rolling pod
 therefore never talks to a schema it does not expect.
 
 ### Writing backwards-compatible migrations
@@ -166,10 +177,10 @@ pods will fail.
 The vulnerable-package audit is the cheapest supply-chain control available and
 is treated as a hard failure, not a warning.
 
-`.github/workflows/deploy.yaml` handles staging and production:
+`.github/workflows/deploy.yaml` is a template for staging and production:
 
-* staging deploys automatically after a successful build on the default branch;
-* production is manual, gated by a GitHub environment protection rule;
+* both are started by hand; add a protection rule to the `production` environment
+  to require an approval;
 * both run migrations to completion first, then roll;
 * both smoke-test `/health/ready` and roll back on failure;
 * production records the current revision beforehand so the rollback is exact;
