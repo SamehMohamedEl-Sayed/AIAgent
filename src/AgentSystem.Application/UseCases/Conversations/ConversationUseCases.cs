@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using AgentSystem.Application.Common.Interfaces;
 using AgentSystem.Application.DTOs;
+using AgentSystem.Application.Mappings;
 using AgentSystem.Domain.Entities.Conversations;
 using AgentSystem.Domain.Interfaces;
 using AgentSystem.Domain.Specifications;
@@ -8,7 +9,6 @@ using AgentSystem.SharedKernel.Abstractions;
 using Perm = AgentSystem.SharedKernel.Constants.Permissions;
 using CacheKeys = AgentSystem.SharedKernel.Constants.CacheKeys;
 using AgentSystem.SharedKernel.Results;
-using AutoMapper;
 using MediatR;
 
 namespace AgentSystem.Application.UseCases.Conversations;
@@ -29,8 +29,7 @@ public sealed class StartConversationHandler(
     IConversationRepository conversations,
     IAgentRepository agents,
     IUnitOfWork unitOfWork,
-    ICurrentUser currentUser,
-    IMapper mapper)
+    ICurrentUser currentUser)
     : IRequestHandler<StartConversationCommand, Result<ConversationDto>>
 {
     public async Task<Result<ConversationDto>> Handle(StartConversationCommand request, CancellationToken cancellationToken)
@@ -57,7 +56,7 @@ public sealed class StartConversationHandler(
         await conversations.AddAsync(conversation, cancellationToken).ConfigureAwait(false);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        return Result.Success(mapper.Map<ConversationDto>(conversation));
+        return Result.Success(conversation.ToDto());
     }
 }
 
@@ -74,8 +73,7 @@ public sealed record PostMessageCommand : IRequest<Result<ExecutionResultDto>>, 
 
 public sealed class PostMessageHandler(
     IConversationRepository conversations,
-    Application.Agents.IAgentRuntime runtime,
-    IMapper mapper)
+    Application.Agents.IAgentRuntime runtime)
     : IRequestHandler<PostMessageCommand, Result<ExecutionResultDto>>
 {
     public async Task<Result<ExecutionResultDto>> Handle(PostMessageCommand request, CancellationToken cancellationToken)
@@ -103,7 +101,7 @@ public sealed class PostMessageHandler(
         }, cancellationToken).ConfigureAwait(false);
 
         return outcome.IsSuccess
-            ? Result.Success(mapper.Map<ExecutionResultDto>(outcome.Value))
+            ? Result.Success(outcome.Value.ToDto())
             : Result.Failure<ExecutionResultDto>(outcome.Error);
     }
 }
@@ -114,7 +112,7 @@ public sealed record GetConversationQuery(Guid ConversationId, int MaxMessages =
     public string RequiredPermission => Perm.ViewConversation;
 }
 
-public sealed class GetConversationHandler(IConversationRepository conversations, IMapper mapper)
+public sealed class GetConversationHandler(IConversationRepository conversations)
     : IRequestHandler<GetConversationQuery, Result<ConversationDto>>
 {
     public async Task<Result<ConversationDto>> Handle(GetConversationQuery request, CancellationToken cancellationToken)
@@ -125,7 +123,7 @@ public sealed class GetConversationHandler(IConversationRepository conversations
 
         return conversation is null
             ? Result.Failure<ConversationDto>(Error.NotFound("conversation.not_found", $"Conversation '{request.ConversationId}' was not found."))
-            : Result.Success(mapper.Map<ConversationDto>(conversation));
+            : Result.Success(conversation.ToDto());
     }
 }
 
@@ -135,7 +133,7 @@ public sealed record ListConversationsQuery(Guid? AgentId = null, int Take = 50)
     public string RequiredPermission => Perm.ViewConversation;
 }
 
-public sealed class ListConversationsHandler(IConversationRepository conversations, ICurrentUser currentUser, IMapper mapper)
+public sealed class ListConversationsHandler(IConversationRepository conversations, ICurrentUser currentUser)
     : IRequestHandler<ListConversationsQuery, Result<IReadOnlyList<ConversationDto>>>
 {
     public async Task<Result<IReadOnlyList<ConversationDto>>> Handle(ListConversationsQuery request, CancellationToken cancellationToken)
@@ -150,7 +148,7 @@ public sealed class ListConversationsHandler(IConversationRepository conversatio
         var items = await conversations.ListAsync(specification, cancellationToken).ConfigureAwait(false);
 
         return Result.Success<IReadOnlyList<ConversationDto>>(
-            [.. items.Take(Math.Clamp(request.Take, 1, 200)).Select(mapper.Map<ConversationDto>)]);
+            [.. items.Take(Math.Clamp(request.Take, 1, 200)).Select(DtoMappings.ToDto)]);
     }
 }
 

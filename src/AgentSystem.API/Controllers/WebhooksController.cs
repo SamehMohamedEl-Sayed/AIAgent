@@ -1,11 +1,11 @@
 using AgentSystem.API.Authentication;
 using AgentSystem.Application.Common.Interfaces;
 using AgentSystem.Application.DTOs;
+using AgentSystem.Application.Mappings;
 using AgentSystem.Domain.Entities.Integration;
 using AgentSystem.Domain.Interfaces;
 using AgentSystem.SharedKernel.Abstractions;
 using Asp.Versioning;
-using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
 using Perm = AgentSystem.SharedKernel.Constants.Permissions;
 
@@ -26,20 +26,17 @@ public sealed class WebhooksController : ApiControllerBase
     private readonly IUnitOfWork _unitOfWork;
     private readonly ISecretProtector _protector;
     private readonly ICurrentUser _currentUser;
-    private readonly IMapper _mapper;
 
     public WebhooksController(
         IWebhookSubscriptionRepository subscriptions,
         IUnitOfWork unitOfWork,
         ISecretProtector protector,
-        ICurrentUser currentUser,
-        IMapper mapper)
+        ICurrentUser currentUser)
     {
         _subscriptions = subscriptions;
         _unitOfWork = unitOfWork;
         _protector = protector;
         _currentUser = currentUser;
-        _mapper = mapper;
     }
 
     /// <summary>Lists the tenant's webhook subscriptions.</summary>
@@ -49,7 +46,7 @@ public sealed class WebhooksController : ApiControllerBase
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
         var items = await _subscriptions.ListAllAsync(cancellationToken).ConfigureAwait(false);
-        return Ok(items.Select(_mapper.Map<WebhookSubscriptionDto>));
+        return Ok(items.Select(DtoMappings.ToDto));
     }
 
     /// <summary>
@@ -113,7 +110,7 @@ public sealed class WebhooksController : ApiControllerBase
         _subscriptions.Update(subscription);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        return Ok(_mapper.Map<WebhookSubscriptionDto>(subscription));
+        return Ok(subscription.ToDto());
     }
 
     /// <summary>Issues a new signing secret, returned once.</summary>
