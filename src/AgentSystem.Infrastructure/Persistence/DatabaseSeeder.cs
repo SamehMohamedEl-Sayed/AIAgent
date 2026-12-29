@@ -132,8 +132,8 @@ public sealed class DatabaseSeeder
         await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         _logger.LogWarning(
-            "Seeded administrator {Email}. Change this password immediately in any non-development environment.",
-            normalised);
+            "Seeded administrator {UserId}. Change this password immediately in any non-development environment.",
+            user.Id);
     }
 
     private async Task SeedAgentsAsync(Guid tenantId, CancellationToken cancellationToken)
