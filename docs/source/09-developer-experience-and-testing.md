@@ -86,7 +86,7 @@ Validation failures add an `errors` object keyed by property name.
 
 ## Test strategy
 
-133 tests across four projects, each with a different job.
+138 tests across four projects, each with a different job.
 
 | Project | Tests | Scope |
 | --- | --- | --- |
@@ -153,8 +153,8 @@ private static async Task ShouldHaveStatusAsync(HttpResponseMessage response, Ht
 ### Licensing note on test packages
 
 FluentAssertions is pinned to the 6.x line (Apache-2.0); 8.x requires a
-commercial licence. The same reasoning pins MediatR to 12.x and AutoMapper to
-12.x. All version pins live in `Directory.Packages.props`.
+commercial licence. The same reasoning pins MediatR to 12.x. Entity-to-DTO
+mapping is plain code in `DtoMappings`, so it needs no package. All version pins live in `Directory.Packages.props`.
 
 ## Documentation generation
 
