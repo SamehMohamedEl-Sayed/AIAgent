@@ -1,5 +1,6 @@
 ﻿using AgentSystem.Application.Common.Interfaces;
 using AgentSystem.Application.DTOs;
+using AgentSystem.Application.Mappings;
 using AgentSystem.Domain.Enums;
 using AgentSystem.Domain.Interfaces;
 using AgentSystem.Domain.Specifications;
@@ -8,7 +9,6 @@ using Perm = AgentSystem.SharedKernel.Constants.Permissions;
 using CacheKeys = AgentSystem.SharedKernel.Constants.CacheKeys;
 using AgentSystem.SharedKernel.Paging;
 using AgentSystem.SharedKernel.Results;
-using AutoMapper;
 using MediatR;
 
 namespace AgentSystem.Application.UseCases.Agents;
@@ -22,7 +22,7 @@ public sealed record GetAgentQuery(Guid AgentId) : IRequest<Result<AgentDto>>, I
     public TimeSpan? CacheDuration => TimeSpan.FromMinutes(2);
 }
 
-public sealed class GetAgentHandler(IAgentRepository agents, IMapper mapper)
+public sealed class GetAgentHandler(IAgentRepository agents)
     : IRequestHandler<GetAgentQuery, Result<AgentDto>>
 {
     public async Task<Result<AgentDto>> Handle(GetAgentQuery request, CancellationToken cancellationToken)
@@ -31,7 +31,7 @@ public sealed class GetAgentHandler(IAgentRepository agents, IMapper mapper)
 
         return agent is null
             ? Result.Failure<AgentDto>(Error.NotFound("agent.not_found", $"Agent '{request.AgentId}' was not found."))
-            : Result.Success(mapper.Map<AgentDto>(agent));
+            : Result.Success(agent.ToDto());
     }
 }
 
@@ -46,7 +46,7 @@ public sealed record ListAgentsQuery : IRequest<Result<PagedResult<AgentSummaryD
     public string RequiredPermission => Perm.ViewAgent;
 }
 
-public sealed class ListAgentsHandler(IAgentRepository agents, ICurrentUser currentUser, IMapper mapper)
+public sealed class ListAgentsHandler(IAgentRepository agents, ICurrentUser currentUser)
     : IRequestHandler<ListAgentsQuery, Result<PagedResult<AgentSummaryDto>>>
 {
     public async Task<Result<PagedResult<AgentSummaryDto>>> Handle(ListAgentsQuery request, CancellationToken cancellationToken)
@@ -62,7 +62,7 @@ public sealed class ListAgentsHandler(IAgentRepository agents, ICurrentUser curr
 
         var result = await agents.PageAsync(specification, page, cancellationToken).ConfigureAwait(false);
 
-        return Result.Success(result.Map(mapper.Map<AgentSummaryDto>));
+        return Result.Success(result.Map(DtoMappings.ToSummaryDto));
     }
 }
 
@@ -71,7 +71,7 @@ public sealed record GetAgentExecutionsQuery(Guid AgentId, int Take = 50) : IReq
     public string RequiredPermission => Perm.ViewAgent;
 }
 
-public sealed class GetAgentExecutionsHandler(IAgentRepository agents, IMapper mapper)
+public sealed class GetAgentExecutionsHandler(IAgentRepository agents)
     : IRequestHandler<GetAgentExecutionsQuery, Result<IReadOnlyList<AgentExecutionDto>>>
 {
     public async Task<Result<IReadOnlyList<AgentExecutionDto>>> Handle(GetAgentExecutionsQuery request, CancellationToken cancellationToken)
@@ -80,7 +80,7 @@ public sealed class GetAgentExecutionsHandler(IAgentRepository agents, IMapper m
         var executions = await agents.GetRecentExecutionsAsync(request.AgentId, take, cancellationToken).ConfigureAwait(false);
 
         return Result.Success<IReadOnlyList<AgentExecutionDto>>(
-            [.. executions.Select(mapper.Map<AgentExecutionDto>)]);
+            [.. executions.Select(DtoMappings.ToDto)]);
     }
 }
 
