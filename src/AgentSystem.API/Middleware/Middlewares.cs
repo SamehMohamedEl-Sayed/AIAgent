@@ -31,9 +31,9 @@ public sealed class CorrelationIdMiddleware
     {
         var inbound = context.Request.Headers[HttpHeaders.CorrelationId].FirstOrDefault();
 
-        var correlationId = string.IsNullOrWhiteSpace(inbound)
-            ? Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N")
-            : inbound;
+        var correlationId = IsSafe(inbound)
+            ? inbound!
+            : Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
 
         correlation.Set(correlationId);
 
@@ -51,6 +51,12 @@ public sealed class CorrelationIdMiddleware
             await _next(context).ConfigureAwait(false);
         }
     }
+
+    // The value reaches logs, traces and a response header, so anything that
+    // does not look like an identifier is replaced instead of being echoed.
+    private static bool IsSafe(string? value)
+        => value is { Length: > 0 and <= 128 }
+           && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or ':');
 }
 
 /// <summary>
