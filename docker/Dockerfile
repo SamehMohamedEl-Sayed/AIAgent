@@ -4,7 +4,7 @@
 # Build stage. Project files are copied first so the restore layer is cached
 # and only re-runs when a dependency actually changes.
 # ---------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 COPY Directory.Build.props Directory.Packages.props ./
