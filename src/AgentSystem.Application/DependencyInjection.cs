@@ -13,7 +13,7 @@ namespace AgentSystem.Application;
 public static class ApplicationServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers MediatR, validators, mappings, the agent runtime and the agent
+    /// Registers MediatR, validators, the agent runtime and the agent
     /// execution pipeline.
     ///
     /// To add a pipeline stage, register your own <see cref="IAgentMiddleware"/>
@@ -38,7 +38,6 @@ public static class ApplicationServiceCollectionExtensions
         });
 
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
-        services.AddAutoMapper(assembly);
 
         services.AddSingleton<IAgentFactory, AgentFactory>();
         services.AddSingleton<IAgentRegistry, AgentRegistry>();
