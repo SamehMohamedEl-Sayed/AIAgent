@@ -31,8 +31,10 @@ public sealed class CorrelationIdMiddleware
     {
         var inbound = context.Request.Headers[HttpHeaders.CorrelationId].FirstOrDefault();
 
+        // IsSafe already rejects line breaks. Removing them here as well makes that
+        // visible to static analysis, which can't follow the character check.
         var correlationId = IsSafe(inbound)
-            ? inbound!
+            ? inbound!.Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal)
             : Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
 
         correlation.Set(correlationId);
