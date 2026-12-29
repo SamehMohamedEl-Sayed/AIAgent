@@ -4,7 +4,8 @@ permissions:
   contents: read
 
 # Manual only. Before the first run, set the KUBECONFIG_STAGING and
-# KUBECONFIG_PRODUCTION secrets and replace the example.com addresses.
+# KUBECONFIG_PRODUCTION secrets, replace the example.com addresses, set the image
+# in k8s/migration-job.yaml and create the agentsystem-secrets secret.
 on:
   workflow_dispatch:
     inputs:
@@ -48,13 +49,13 @@ jobs:
       - name: Apply database migrations
         run: |
           kubectl -n agentsystem delete job agentsystem-migrate --ignore-not-found
-          kubectl -n agentsystem apply -f k8s/configmap.yaml
+          kubectl -n agentsystem apply -f k8s/configmap.yaml -f k8s/migration-job.yaml
           kubectl -n agentsystem wait --for=condition=complete job/agentsystem-migrate --timeout=600s
 
       - name: Roll out the API
         run: |
           kubectl -n agentsystem set image deployment/agentsystem-api \
-            api=ghcr.io/${{ github.repository }}/agentsystem-api:${{ github.event.inputs.image_tag || 'latest' }}
+            api=ghcr.io/${GITHUB_REPOSITORY,,}/agentsystem-api:${{ github.event.inputs.image_tag || 'latest' }}
           kubectl -n agentsystem rollout status deployment/agentsystem-api --timeout=600s
 
       - name: Smoke test
@@ -98,7 +99,7 @@ jobs:
       - name: Apply database migrations
         run: |
           kubectl -n agentsystem delete job agentsystem-migrate --ignore-not-found
-          kubectl -n agentsystem apply -f k8s/configmap.yaml
+          kubectl -n agentsystem apply -f k8s/configmap.yaml -f k8s/migration-job.yaml
           kubectl -n agentsystem wait --for=condition=complete job/agentsystem-migrate --timeout=900s
 
       # Canary: one pod takes production traffic before the rest follow.
@@ -107,7 +108,7 @@ jobs:
           kubectl -n agentsystem patch deployment agentsystem-api \
             -p '{"spec":{"strategy":{"rollingUpdate":{"maxSurge":1,"maxUnavailable":0}}}}'
           kubectl -n agentsystem set image deployment/agentsystem-api \
-            api=ghcr.io/${{ github.repository }}/agentsystem-api:${{ github.event.inputs.image_tag }}
+            api=ghcr.io/${GITHUB_REPOSITORY,,}/agentsystem-api:${{ github.event.inputs.image_tag }}
           kubectl -n agentsystem rollout status deployment/agentsystem-api --timeout=900s
 
       - name: Verify
