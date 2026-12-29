@@ -28,7 +28,7 @@ RUN dotnet publish src/AgentSystem.API/AgentSystem.API.csproj \
 # Runtime stage. Runs as a non-root user with a read-only-friendly layout;
 # writable paths are mounted as volumes.
 # ---------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 
 # ICU is required because the application does not run in invariant mode for
