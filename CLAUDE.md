@@ -14,7 +14,7 @@ providers with offline failover.
 
 ```bash
 dotnet build AgentSystem.sln                       # must be warning-free
-dotnet test                                        # 133 tests, all must pass
+dotnet test                                        # 138 tests, all must pass
 dotnet test tests/AgentSystem.Domain.Tests         # one project
 dotnet test --filter "FullyQualifiedName~Wakala"   # by name
 dotnet run --project src/AgentSystem.API           # SQLite + in-memory vectors
