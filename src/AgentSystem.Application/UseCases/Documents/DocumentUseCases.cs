@@ -3,6 +3,7 @@ using System.Text;
 using AgentSystem.Application.Common.Interfaces;
 using AgentSystem.Application.Common.Models;
 using AgentSystem.Application.DTOs;
+using AgentSystem.Application.Mappings;
 using AgentSystem.Domain.Entities.Documents;
 using AgentSystem.Domain.Interfaces;
 using AgentSystem.SharedKernel.Abstractions;
@@ -10,7 +11,6 @@ using Perm = AgentSystem.SharedKernel.Constants.Permissions;
 using CacheKeys = AgentSystem.SharedKernel.Constants.CacheKeys;
 using AgentSystem.SharedKernel.Extensions;
 using AgentSystem.SharedKernel.Results;
-using AutoMapper;
 using MediatR;
 using Microsoft.Extensions.Logging;
 
@@ -42,7 +42,6 @@ public sealed class IngestDocumentHandler(
     IVectorStore vectors,
     IAIProviderFactory providers,
     ICurrentUser currentUser,
-    IMapper mapper,
     ILogger<IngestDocumentHandler> logger)
     : IRequestHandler<IngestDocumentCommand, Result<DocumentDto>>
 {
@@ -71,7 +70,7 @@ public sealed class IngestDocumentHandler(
         if (existing is not null && existing.Status == Domain.Enums.DocumentStatus.Indexed)
         {
             logger.LogInformation("Document {FileName} already indexed under hash {Hash}", request.FileName, hash[..12]);
-            return Result.Success(mapper.Map<DocumentDto>(existing));
+            return Result.Success(existing.ToDto());
         }
 
         using var stream = new MemoryStream(request.Content);
@@ -134,7 +133,7 @@ public sealed class IngestDocumentHandler(
         logger.LogInformation("Indexed {FileName} into {ChunkCount} chunks for tenant {TenantId}",
             document.FileName, records.Count, tenantId);
 
-        return Result.Success(mapper.Map<DocumentDto>(document));
+        return Result.Success(document.ToDto());
     }
 
     private async Task PersistAsync(Document document, bool isNew, CancellationToken cancellationToken)
