@@ -1,11 +1,11 @@
 using AgentSystem.Application.Common.Interfaces;
 using AgentSystem.Application.DTOs;
+using AgentSystem.Application.Mappings;
 using AgentSystem.Domain.Entities.Identity;
 using AgentSystem.Domain.Interfaces;
 using AgentSystem.SharedKernel.Abstractions;
 using AgentSystem.SharedKernel.Constants;
 using AgentSystem.SharedKernel.Results;
-using AutoMapper;
 using MediatR;
 
 namespace AgentSystem.Application.UseCases.Permissions;
@@ -145,8 +145,7 @@ public sealed record CreateRoleCommand(string Name, string? Description, IReadOn
 public sealed class CreateRoleHandler(
     IRoleRepository roles,
     IUnitOfWork unitOfWork,
-    ICurrentUser currentUser,
-    IMapper mapper)
+    ICurrentUser currentUser)
     : IRequestHandler<CreateRoleCommand, Result<RoleDto>>
 {
     public async Task<Result<RoleDto>> Handle(CreateRoleCommand request, CancellationToken cancellationToken)
@@ -176,7 +175,7 @@ public sealed class CreateRoleHandler(
         await roles.AddAsync(role, cancellationToken).ConfigureAwait(false);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        return Result.Success(mapper.Map<RoleDto>(role));
+        return Result.Success(role.ToDto());
     }
 }
 
@@ -185,7 +184,7 @@ public sealed record ListRolesQuery : IRequest<Result<IReadOnlyList<RoleDto>>>, 
     public string RequiredPermission => SharedKernel.Constants.Permissions.ManageRoles;
 }
 
-public sealed class ListRolesHandler(IRoleRepository roles, ICurrentUser currentUser, IMapper mapper)
+public sealed class ListRolesHandler(IRoleRepository roles, ICurrentUser currentUser)
     : IRequestHandler<ListRolesQuery, Result<IReadOnlyList<RoleDto>>>
 {
     public async Task<Result<IReadOnlyList<RoleDto>>> Handle(ListRolesQuery request, CancellationToken cancellationToken)
@@ -196,7 +195,7 @@ public sealed class ListRolesHandler(IRoleRepository roles, ICurrentUser current
         }
 
         var items = await roles.GetAllForTenantAsync(tenantId, cancellationToken).ConfigureAwait(false);
-        return Result.Success<IReadOnlyList<RoleDto>>([.. items.Select(mapper.Map<RoleDto>)]);
+        return Result.Success<IReadOnlyList<RoleDto>>([.. items.Select(DtoMappings.ToDto)]);
     }
 }
 
