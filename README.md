@@ -4,13 +4,12 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)](https://dotnet.microsoft.com)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A backend platform for running AI agents inside .NET systems, built with Clean
-Architecture, Domain-Driven Design and CQRS.
+AgentSystem is a .NET backend for running AI agents against business data. It uses
+Clean Architecture, Domain-Driven Design and CQRS.
 
-Calling a language model is easy. Letting one act inside a business system is
-harder: it needs permissions, audit, tenant isolation, cost control and a plan for
-when the AI provider is down. AgentSystem treats those as part of the platform, so
-each agent only contains its own logic.
+Permissions, audit, tenant isolation, rate limits, caching and provider failover are
+handled by the platform. An agent class contains only its own capabilities, and the
+domain model still decides which state changes are valid.
 
 ## Contents
 
@@ -40,8 +39,8 @@ flowchart LR
     DB --> Bus["RabbitMQ and webhooks"]
 ```
 
-Business rules live on the domain aggregates, not in the agents. A model can
-suggest an action, but the aggregate decides whether it is allowed.
+Business rules live on the domain aggregates, not in the agents. If a model asks for
+an invalid transition, the aggregate rejects it.
 
 ## Quick start
 
@@ -156,7 +155,7 @@ In containers, use environment variables with `__` for nesting, such as
 
 ## Documentation
 
-| Topic | Topic |
+| Parts 1 to 6 | Parts 7 to 12 |
 | --- | --- |
 | [1. Architecture overview](docs/source/01-architecture-overview.md) | [7. Observability and monitoring](docs/source/07-observability-and-monitoring.md) |
 | [2. Agent system core](docs/source/02-agent-system-core.md) | [8. DevOps and deployment](docs/source/08-devops-and-deployment.md) |
@@ -175,8 +174,8 @@ This is a reference implementation. The build, tests, dependency audit, CodeQL a
 image scan run on every push. The deployment workflow is a template: start it by
 hand after you connect your own Kubernetes cluster.
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and report
-security issues as described in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) to work on the code and
+[SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
