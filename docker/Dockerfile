@@ -37,14 +37,16 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
-RUN groupadd --gid 10001 app \
-    && useradd --uid 10001 --gid app --shell /usr/sbin/nologin --create-home app
+# The .NET base image already ships a user named "app", so a distinct name is
+# used. UID 10001 matches runAsUser in k8s/deployment.yaml.
+RUN groupadd --gid 10001 agentsystem \
+    && useradd --uid 10001 --gid agentsystem --shell /usr/sbin/nologin --create-home agentsystem
 
-COPY --from=build --chown=app:app /app/publish .
+COPY --from=build --chown=agentsystem:agentsystem /app/publish .
 
-RUN mkdir -p /app/storage /app/logs /app/data && chown -R app:app /app/storage /app/logs /app/data
+RUN mkdir -p /app/storage /app/logs /app/data && chown -R agentsystem:agentsystem /app/storage /app/logs /app/data
 
-USER app
+USER agentsystem
 
 ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
