@@ -1,6 +1,7 @@
 ﻿using AgentSystem.Application.Agents;
 using AgentSystem.Application.Common.Interfaces;
 using AgentSystem.Application.DTOs;
+using AgentSystem.Application.Mappings;
 using AgentSystem.Domain.Entities.Agents;
 using AgentSystem.Domain.Enums;
 using AgentSystem.Domain.Interfaces;
@@ -9,7 +10,6 @@ using AgentSystem.SharedKernel.Abstractions;
 using Perm = AgentSystem.SharedKernel.Constants.Permissions;
 using CacheKeys = AgentSystem.SharedKernel.Constants.CacheKeys;
 using AgentSystem.SharedKernel.Results;
-using AutoMapper;
 using MediatR;
 
 namespace AgentSystem.Application.UseCases.Agents;
@@ -57,8 +57,7 @@ public sealed class CreateAgentHandler(
     IAgentRepository agents,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser,
-    ICacheService cache,
-    IMapper mapper)
+    ICacheService cache)
     : IRequestHandler<CreateAgentCommand, Result<AgentDto>>
 {
     public async Task<Result<AgentDto>> Handle(CreateAgentCommand request, CancellationToken cancellationToken)
@@ -123,7 +122,7 @@ public sealed class CreateAgentHandler(
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await cache.RemoveAsync(CacheKeys.AgentList(tenantId), cancellationToken).ConfigureAwait(false);
 
-        return Result.Success(mapper.Map<AgentDto>(agent));
+        return Result.Success(agent.ToDto());
     }
 }
 
@@ -155,8 +154,7 @@ public sealed record UpdateAgentCommand : IRequest<Result<AgentDto>>, ITransacti
 public sealed class UpdateAgentHandler(
     IAgentRepository agents,
     IUnitOfWork unitOfWork,
-    ICacheService cache,
-    IMapper mapper)
+    ICacheService cache)
     : IRequestHandler<UpdateAgentCommand, Result<AgentDto>>
 {
     public async Task<Result<AgentDto>> Handle(UpdateAgentCommand request, CancellationToken cancellationToken)
@@ -217,7 +215,7 @@ public sealed class UpdateAgentHandler(
         await cache.RemoveAsync(CacheKeys.Agent(agent.Id), cancellationToken).ConfigureAwait(false);
         await cache.RemoveAsync(CacheKeys.AgentList(agent.TenantId), cancellationToken).ConfigureAwait(false);
 
-        return Result.Success(mapper.Map<AgentDto>(agent));
+        return Result.Success(agent.ToDto());
     }
 }
 
@@ -275,7 +273,7 @@ public sealed record ExecuteAgentCommand : IRequest<Result<ExecutionResultDto>>,
     public string RequiredPermission => Perm.ExecuteAgent;
 }
 
-public sealed class ExecuteAgentHandler(IAgentRuntime runtime, IMapper mapper)
+public sealed class ExecuteAgentHandler(IAgentRuntime runtime)
     : IRequestHandler<ExecuteAgentCommand, Result<ExecutionResultDto>>
 {
     public async Task<Result<ExecutionResultDto>> Handle(ExecuteAgentCommand request, CancellationToken cancellationToken)
@@ -292,7 +290,7 @@ public sealed class ExecuteAgentHandler(IAgentRuntime runtime, IMapper mapper)
         }, cancellationToken).ConfigureAwait(false);
 
         return outcome.IsSuccess
-            ? Result.Success(mapper.Map<ExecutionResultDto>(outcome.Value))
+            ? Result.Success(outcome.Value.ToDto())
             : Result.Failure<ExecutionResultDto>(outcome.Error);
     }
 }
@@ -311,7 +309,7 @@ public sealed record ExecuteAgentBatchCommand : IRequest<Result<IReadOnlyList<Ex
     public string RequiredPermission => Perm.ExecuteAgent;
 }
 
-public sealed class ExecuteAgentBatchHandler(IAgentRuntime runtime, IMapper mapper)
+public sealed class ExecuteAgentBatchHandler(IAgentRuntime runtime)
     : IRequestHandler<ExecuteAgentBatchCommand, Result<IReadOnlyList<ExecutionResultDto>>>
 {
     /// <summary>Guards against a single call fanning out into an unbounded workload.</summary>
@@ -343,7 +341,7 @@ public sealed class ExecuteAgentBatchHandler(IAgentRuntime runtime, IMapper mapp
             .ConfigureAwait(false);
 
         return Result.Success<IReadOnlyList<ExecutionResultDto>>(
-            [.. results.Select(mapper.Map<ExecutionResultDto>)]);
+            [.. results.Select(DtoMappings.ToDto)]);
     }
 }
 
